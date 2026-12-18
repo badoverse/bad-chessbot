@@ -165,6 +165,7 @@ class BotController:
         play_task = None
         stop_evt = threading.Event()
         force_play = False
+        cooldown_until = 0.0
 
         async def teardown():
             nonlocal page, br, engine, pw, running
@@ -344,6 +345,9 @@ class BotController:
                     self.emit_log(f"game error: {e!r}")
                 play_task = None
                 force_play = False
+                # small cooldown so a post-game screen can never be re-detected
+                # as a fresh game in the same instant
+                cooldown_until = asyncio.get_running_loop().time() + 3.0
                 if running and not vb.page_closed(page):
                     self.emit_state("idle", "Waiting for a game")
 
@@ -356,7 +360,8 @@ class BotController:
                 self.emit_state("closed", "Browser closed")
                 continue
             if play_task is None:
-                active = force_play or await vb.detect_active_game(page)
+                in_cooldown = asyncio.get_running_loop().time() < cooldown_until
+                active = force_play or (not in_cooldown and await vb.detect_active_game(page))
                 if active:
                     blocked, why = False, ""
                     if vb.is_online_game(page):

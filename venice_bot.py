@@ -11,7 +11,7 @@ import chess.engine
 from playwright.async_api import async_playwright
 
 BASE = "https://www.chess.com"
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 FROZEN = bool(getattr(sys, "frozen", False))
 if FROZEN:
     # installed build: read-only resources live in the app dir, writable data
@@ -660,7 +660,22 @@ async def detect_active_game(page):
         })""")
         if info.get("pieces", 0) < 20:
             return False
-        return bool(info.get("moves", 0) > 0 or info.get("clock") or info.get("list"))
+        if not (info.get("moves", 0) > 0 or info.get("clock") or info.get("list")):
+            return False
+        # A page whose move list already forms a finished game is post-game,
+        # even if that layout hides the Rematch / Game Review controls. Without
+        # this check the controller restarts a bogus "W moves=0" game every 2s.
+        if info.get("moves", 0) > 0:
+            try:
+                mv = await read_moves(page)
+                b = chess.Board()
+                for san in mv:
+                    push_move(b, san)
+                if b.is_game_over():
+                    return False
+            except Exception:
+                pass
+        return True
     except Exception:
         return False
 
