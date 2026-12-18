@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=for-the-badge" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/python-3.14-3776AB?style=for-the-badge" alt="Python 3.14">
   <img src="https://img.shields.io/badge/engine-Stockfish-444444?style=for-the-badge" alt="Stockfish">
-  <img src="https://img.shields.io/badge/release-v1.0.7-blue?style=for-the-badge" alt="Release v1.0.7">
+  <img src="https://img.shields.io/badge/release-v1.0.8-blue?style=for-the-badge" alt="Release v1.0.8">
   <img src="https://img.shields.io/badge/license-GPL--3.0-green?style=for-the-badge" alt="GPL-3.0">
 </p>
 
@@ -45,6 +45,9 @@ ratings + accuracy logs, end-of-game chat messages and online safety caps.
 
 Releases ship `BadChessBot-Setup-<version>.exe` (built by `.github/workflows/release.yml`): a full
 standalone Windows installer that bundles the app (PyInstaller), Playwright Chromium and Stockfish.
+The installer is styled black/crimson with the logo, plays
+[OMORI OST – By Your Side (Extended Version)](https://music.youtube.com/watch?v=BYAWqn283KI)
+in the background and has a **Mute music** button.
 It installs per-user to `%LOCALAPPDATA%\Programs\BadChessBot` with Start-menu / optional desktop
 shortcuts and stores the browser profile, `audit.jsonl` and `safety_state.json` in
 `%LOCALAPPDATA%\ChessBot`. Push a tag (`v1.0.1`) to build and attach the installer to a GitHub
