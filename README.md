@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=for-the-badge" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/python-3.14-3776AB?style=for-the-badge" alt="Python 3.14">
   <img src="https://img.shields.io/badge/engine-Stockfish-444444?style=for-the-badge" alt="Stockfish">
-  <img src="https://img.shields.io/badge/release-v1.0.2-blue?style=for-the-badge" alt="Release v1.0.2">
+  <img src="https://img.shields.io/badge/release-v1.0.3-blue?style=for-the-badge" alt="Release v1.0.3">
   <img src="https://img.shields.io/badge/license-GPL--3.0-green?style=for-the-badge" alt="GPL-3.0">
 </p>
 
@@ -91,6 +91,11 @@ Buttons:
 - **Play current game** — manual switch to `PLAYING` when auto-detection misses a game on screen.
 - **Stop game** — aborts the current game and returns to `IDLE`.
 - **Shut down** — closes browser + engine (`CLOSED`).
+- **Check for updates** — asks GitHub for the latest release (also checked silently at
+  startup). If a newer `BadChessBot-Setup-<version>.exe` exists the button turns crimson
+  (`Update to vX.Y.Z`): clicking downloads it and launches the installer automatically
+  (the app closes first so the installer can replace the files). Works when the repo is
+  public; for a private repo set `GITHUB_TOKEN` (or `GH_TOKEN`) so the API is reachable.
 
 Playstyles: `Balanced`, `Solid` (tighter, fewer mistakes), `Aggressive` (more captures/checks,
 looser) and `Casual` (looser, more mistakes and chat).
