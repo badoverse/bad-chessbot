@@ -317,10 +317,16 @@ class ChessBotGUI:
         # NOTE: wrap in a function - passing self.events.put directly would call
         # put("log", text) and put the bare string "log" instead of a tuple.
         self.controller = BotController(lambda kind, payload: self.events.put((kind, payload)))
-        root.title("Chess Bot")
+        root.title("Bad Chessbot")
         root.configure(bg=BG)
         root.geometry("900x770")
         root.minsize(780, 640)
+        try:
+            ico = vb.RES_DIR / "assets" / "logo.ico"
+            if ico.exists():
+                root.iconbitmap(default=str(ico))
+        except Exception:
+            pass
         self._build()
         self.root.after(100, self._drain_events)
 
@@ -336,7 +342,19 @@ class ChessBotGUI:
         # header / status
         head = tk.Frame(self.root, bg=BG)
         head.pack(fill="x", **pad)
-        tk.Label(head, text="\u265f  Chess Bot", bg=BG, fg=FG,
+        self._logo_img = None
+        try:
+            logo_png = vb.RES_DIR / "assets" / "logo_64.png"
+            if logo_png.exists():
+                self._logo_img = tk.PhotoImage(file=str(logo_png))
+        except Exception:
+            self._logo_img = None
+        if self._logo_img is not None:
+            tk.Label(head, image=self._logo_img, bg=BG).pack(side="left", padx=(0, 10))
+            title_txt = "Bad Chessbot"
+        else:
+            title_txt = "\u265f  Bad Chessbot"
+        tk.Label(head, text=title_txt, bg=BG, fg=FG,
                  font=("Segoe UI", 18, "bold")).pack(side="left")
         self.status_lbl = tk.Label(head, text="STATUS: CLOSED", bg=BG, fg=STATUS_COLORS["closed"],
                                    font=("Segoe UI", 14, "bold"))

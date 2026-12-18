@@ -40,8 +40,10 @@ jobs:
         shell: pwsh
         run: |
           pyinstaller --noconfirm --clean --windowed --name ChessBot `
+            --icon "assets\logo.ico" `
             --collect-all playwright `
             --add-data "stockfish;stockfish" `
+            --add-data "assets;assets" `
             chessbot_gui.py
 
       - name: Install Inno Setup

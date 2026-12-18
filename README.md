@@ -1,5 +1,7 @@
 # venice_bot (Bad Chessbot)
 
+<img src="assets/logo.png" width="130" align="right" alt="Bad Chessbot logo">
+
 Humanized chess.com bot (Playwright + python-chess + Stockfish).
 
 ## Windows installer (release build)
