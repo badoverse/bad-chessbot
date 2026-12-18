@@ -1,6 +1,6 @@
-"""Generate black / crimson installer artwork from assets/logo.png.
+﻿"""Generate black / crimson installer artwork from assets/logo.png.
 
-Outputs (all in assets/):
+Outputs (all in packaging/installer_assets/, kept out of the app bundle):
   installer_wizard.png  - large left panel for Welcome / Finished pages
   installer_small.png   - square logo badge for the top-right of wizard pages
   installer_back.png    - subtle page background for the whole wizard
@@ -13,6 +13,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
+OUT = ROOT / "packaging" / "installer_assets"
+OUT.mkdir(parents=True, exist_ok=True)
 LOGO = Image.open(ASSETS / "logo.png").convert("RGBA")
 
 FONT_BOLD = r"C:\Windows\Fonts\segoeuib.ttf"
@@ -166,7 +168,7 @@ def make_wizard():
     tracked_text(draw, W / 2, 734 * S, "github.com/badoverse/bad-chessbot", f_foot, (112, 98, 104, 255), tracking=0.6 * S)
 
     out = base.convert("RGB").resize((404, 772), Image.LANCZOS)
-    out.save(ASSETS / "installer_wizard.png", optimize=True)
+    out.save(OUT / "installer_wizard.png", optimize=True)
     print("wrote installer_wizard.png", out.size)
 
 
@@ -185,7 +187,7 @@ def make_small():
     d.rounded_rectangle((3 * S, 3 * S, size - 3 * S - 1, size - 3 * S - 1), radius=24 * S,
                         outline=CRIMSON + (235,), width=3 * S)
     out = img.resize((147, 147), Image.LANCZOS)
-    out.save(ASSETS / "installer_small.png", optimize=True)
+    out.save(OUT / "installer_small.png", optimize=True)
     print("wrote installer_small.png", out.size)
 
 
@@ -204,7 +206,7 @@ def make_back():
     base.alpha_composite(wm, (W - 520, H - 560))
     # fade bottom edge darker
     out = base.convert("RGB")
-    out.save(ASSETS / "installer_back.png", optimize=True)
+    out.save(OUT / "installer_back.png", optimize=True)
     print("wrote installer_back.png", out.size)
 
 

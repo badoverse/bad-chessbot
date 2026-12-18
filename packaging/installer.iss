@@ -34,10 +34,10 @@ SetupLogging=yes
 ; ---- black / crimson theme (Inno Setup 6.6+ dark style) ----
 WizardStyle=modern dark includetitlebar hidebevels
 WizardBackColor=#070709
-WizardBackImageFile=..\assets\installer_back.png
-WizardImageFile=..\assets\installer_wizard.png
+WizardBackImageFile=installer_assets\installer_back.png
+WizardImageFile=installer_assets\installer_wizard.png
 WizardImageBackColor=#070709
-WizardSmallImageFile=..\assets\installer_small.png
+WizardSmallImageFile=installer_assets\installer_small.png
 WizardSmallImageBackColor=#070709
 
 [Languages]
@@ -52,7 +52,7 @@ Source: "..\dist\ChessBot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubd
 ; Playwright Chromium runtime (folder name must be chromium-<rev>, resolved via PLAYWRIGHT_BROWSERS_PATH)
 Source: "{#ChromiumDir}\*"; DestDir: "{app}\ms-playwright\{#ChromiumName}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; installer background music (extracted to {tmp} and played with MCI from [Code])
-Source: "..\assets\installer_music.mp3"; Flags: dontcopy
+Source: "installer_assets\installer_music.mp3"; Flags: dontcopy
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
