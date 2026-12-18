@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=for-the-badge" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/python-3.14-3776AB?style=for-the-badge" alt="Python 3.14">
   <img src="https://img.shields.io/badge/engine-Stockfish-444444?style=for-the-badge" alt="Stockfish">
-  <img src="https://img.shields.io/badge/release-v1.0.4-blue?style=for-the-badge" alt="Release v1.0.4">
+  <img src="https://img.shields.io/badge/release-v1.0.5-blue?style=for-the-badge" alt="Release v1.0.5">
   <img src="https://img.shields.io/badge/license-GPL--3.0-green?style=for-the-badge" alt="GPL-3.0">
 </p>
 

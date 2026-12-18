@@ -22,7 +22,9 @@ import traceback
 import urllib.error
 import urllib.request
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import messagebox
+from tkinter import ttk
 
 import chess.engine
 from playwright.async_api import async_playwright
@@ -42,6 +44,139 @@ FG = "#f2e9e9"
 MUTED = "#9b8e92"
 STATUS_COLORS = {"idle": "#f5a524", "playing": "#ff2e43", "closed": "#8b8b95"}
 TC_CHOICES = [("1 min", 60), ("3 min", 180), ("5 min", 300), ("10 min", 600), ("15 + 10", 900)]
+FONT = "Segoe UI"
+STATUS_STYLES = {
+    "idle":    {"fg": "#f5b544", "bg": "#241a08", "border": "#5a4312"},
+    "playing": {"fg": "#ff3a4d", "bg": "#2a0b10", "border": "#7c1622"},
+    "closed":  {"fg": "#a3a3ae", "bg": "#16161b", "border": "#33333c"},
+}
+BUTTON_STYLES = {
+    "primary":   {"bg": ACCENT,    "hover": ACCENT_HI, "fg": "#ffffff", "border": ACCENT},
+    "secondary": {"bg": "#15151a", "hover": "#202028", "fg": FG,        "border": "#2b2b34"},
+    "darkred":   {"bg": "#6f1020", "hover": "#95172b", "fg": "#ffffff", "border": "#95172b"},
+    "outline":   {"bg": "#0e0e12", "hover": "#221014", "fg": "#ff6b76", "border": "#4a1a22"},
+    "update":    {"bg": "#15151a", "hover": "#231318", "fg": "#ff8a95", "border": "#3a1c22"},
+    "accent":    {"bg": ACCENT,    "hover": ACCENT_HI, "fg": "#ffffff", "border": ACCENT},
+    "disabled":  {"bg": "#131317", "hover": "#131317", "fg": "#5b5b66", "border": "#222228"},
+}
+
+
+def _round_rect(cv, x1, y1, x2, y2, r=10, **kw):
+    """Draw a rounded rectangle on a Canvas (smooth polygon)."""
+    pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
+           x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+    return cv.create_polygon(pts, smooth=True, **kw)
+
+
+class RoundButton(tk.Canvas):
+    """Flat rounded Canvas button with hover / disabled states."""
+
+    def __init__(self, parent, text, command, kind="secondary", width=150, height=40,
+                 font=None, bg=BG):
+        super().__init__(parent, width=width, height=height, bg=bg, highlightthickness=0, bd=0)
+        self._cmd = command
+        self._cw, self._ch = width, height
+        self._text = text
+        self._font = font or (FONT, 10, "bold")
+        self._kind = kind
+        self._state = "normal"
+        self._draw()
+        self.bind("<Enter>", self._enter)
+        self.bind("<Leave>", self._leave)
+        self.bind("<Button-1>", self._click)
+        self.configure(cursor="hand2")
+
+    def _style(self):
+        return BUTTON_STYLES["disabled" if self._state == "disabled" else self._kind]
+
+    def _draw(self, hover=False):
+        st = self._style()
+        fill = st["hover"] if hover else st["bg"]
+        self.delete("all")
+        _round_rect(self, 1, 1, self._cw - 1, self._ch - 1, 11, fill=fill, outline=st["border"], width=1)
+        self.create_text(self._cw / 2, self._ch / 2 + 0.5, text=self._text, fill=st["fg"], font=self._font)
+
+    def _enter(self, _=None):
+        if self._state != "disabled":
+            self._draw(hover=True)
+
+    def _leave(self, _=None):
+        self._draw(hover=False)
+
+    def _click(self, _=None):
+        if self._state != "disabled" and callable(self._cmd):
+            self._cmd()
+
+    def set(self, text=None, kind=None, state=None):
+        if text is not None:
+            self._text = text
+        if kind is not None:
+            self._kind = kind
+        if state is not None:
+            self._state = state
+            self.configure(cursor="hand2" if state != "disabled" else "arrow")
+        self._draw()
+
+
+class HeaderBar(tk.Canvas):
+    """Gradient header with logo, title/subtitle and a pill-shaped status badge."""
+
+    def __init__(self, parent, logo_img, title, subtitle):
+        super().__init__(parent, height=100, bg=BG, highlightthickness=0, bd=0)
+        self.logo = logo_img
+        self._wid = 940
+        self._status = "closed"
+        self._title = title
+        self._subtitle = subtitle
+        self._f_title = tkfont.Font(family=FONT, size=21, weight="bold")
+        self._f_sub = tkfont.Font(family=FONT, size=9)
+        self._f_status = tkfont.Font(family=FONT, size=12, weight="bold")
+        self.bind("<Configure>", self._on_resize)
+
+    @staticmethod
+    def _lerp(c1, c2, t):
+        a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+        b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+        return "#" + "".join(f"{round(a[i] + (b[i] - a[i]) * t):02x}" for i in range(3))
+
+    def _on_resize(self, ev):
+        self._wid = max(600, ev.width)
+        self._redraw()
+
+    def set_status(self, status):
+        self._status = status if status in STATUS_STYLES else "closed"
+        self._redraw()
+
+    def _redraw(self):
+        w = self._wid
+        self.delete("all")
+        # vertical gradient: faint crimson at the top fading into the page bg
+        top, H = "#260b10", 100
+        for y in range(0, H, 2):
+            self.create_rectangle(0, y, w, y + 2, outline="",
+                                  fill=self._lerp(top, BG, (y / H) ** 0.8))
+        # thin red accent bar on the left of the title block
+        x = 22
+        if self.logo is not None:
+            self.create_image(x + 32, 50, image=self.logo)
+            x += 82
+        self.create_rectangle(x, 26, x + 4, 74, outline="", fill=ACCENT)
+        tx = x + 16
+        self.create_text(tx, 38, text=self._title, anchor="w", fill=FG, font=self._f_title)
+        self.create_text(tx + 2, 67, text=self._subtitle, anchor="w", fill=MUTED, font=self._f_sub)
+        # status pill (right)
+        st = STATUS_STYLES.get(self._status, STATUS_STYLES["closed"])
+        label = self._status.upper()
+        tw = self._f_status.measure(label)
+        pw, ph = tw + 56, 38
+        x2 = w - 22
+        x1 = x2 - pw
+        y1 = 50 - ph / 2
+        _round_rect(self, x1, y1, x2, y1 + ph, 18, fill=st["bg"], outline=st["border"], width=1)
+        self.create_oval(x1 + 16, 45, x1 + 26, 55, outline="", fill=st["fg"])
+        self.create_text(x1 + 38, 50.5, text=label, anchor="w", fill=st["fg"], font=self._f_status)
+        # bottom accent line
+        self.create_rectangle(0, 98, w, 100, outline="", fill=ACCENT)
 
 UPDATE_API = "https://api.github.com/repos/badoverse/bad-chessbot/releases/latest"
 RELEASES_URL = "https://github.com/badoverse/bad-chessbot/releases/latest"
@@ -391,8 +526,8 @@ class ChessBotGUI:
         self._downloading = False
         root.title("Bad Chessbot")
         root.configure(bg=BG)
-        root.geometry("940x810")
-        root.minsize(840, 700)
+        root.geometry("980x870")
+        root.minsize(880, 760)
         try:
             ico = vb.RES_DIR / "assets" / "logo.ico"
             if ico.exists():
@@ -410,156 +545,197 @@ class ChessBotGUI:
         return tk.Label(parent, text=text, **kw)
 
     def _build(self):
+        # ---------------- ttk styles (combobox + scrollbar) ----------------
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except Exception:
+            pass
+        style.configure("Dark.TCombobox", fieldbackground=PANEL_2, background=PANEL_2, foreground=FG,
+                        arrowcolor=ACCENT_HI, bordercolor=BORDER, lightcolor=PANEL_2, darkcolor=PANEL_2,
+                        selectbackground=PANEL_2, selectforeground=FG, padding=(8, 5), relief="flat")
+        style.map("Dark.TCombobox",
+                  fieldbackground=[("readonly", PANEL_2)],
+                  foreground=[("readonly", FG)],
+                  selectbackground=[("readonly", PANEL_2)],
+                  selectforeground=[("readonly", FG)],
+                  bordercolor=[("focus", ACCENT), ("active", BORDER_HI)],
+                  arrowcolor=[("active", ACCENT_HI)])
+        style.configure("Dark.Vertical.TScrollbar", background="#26262e", troughcolor=PANEL,
+                        bordercolor=PANEL, darkcolor="#26262e", lightcolor="#26262e", arrowcolor=MUTED)
+        style.map("Dark.Vertical.TScrollbar", background=[("active", ACCENT_DARK)])
+        self.root.option_add("*TCombobox*Listbox.background", PANEL_2)
+        self.root.option_add("*TCombobox*Listbox.foreground", FG)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", ACCENT_DARK)
+        self.root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
+        self.root.option_add("*TCombobox*Listbox.font", (FONT, 10))
+
         # ---------------- header ----------------
-        head = tk.Frame(self.root, bg=BG)
-        head.pack(fill="x", padx=18, pady=(14, 0))
-        self._logo_img = None
         try:
             logo_png = vb.RES_DIR / "assets" / "logo_64.png"
-            if logo_png.exists():
-                self._logo_img = tk.PhotoImage(file=str(logo_png))
+            self._logo_img = tk.PhotoImage(file=str(logo_png)) if logo_png.exists() else None
         except Exception:
             self._logo_img = None
-        if self._logo_img is not None:
-            tk.Label(head, image=self._logo_img, bg=BG).pack(side="left", padx=(0, 12))
-        title_box = tk.Frame(head, bg=BG)
-        title_box.pack(side="left")
-        tk.Label(title_box, text="BAD CHESSBOT", bg=BG, fg=FG,
-                 font=("Segoe UI", 20, "bold")).pack(anchor="w")
-        tk.Label(title_box, text=f"chess.com humanized bot  ·  v{vb.APP_VERSION}", bg=BG,
-                 fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
-        self.status_lbl = tk.Label(head, text="●  CLOSED", bg=BG, fg=STATUS_COLORS["closed"],
-                                   font=("Segoe UI", 16, "bold"))
-        self.status_lbl.pack(side="right")
-        self.detail_lbl = tk.Label(self.root, text="Bot not started - press 'Start bot'",
-                                   bg=BG, fg=MUTED, font=("Segoe UI", 10), anchor="w")
-        self.detail_lbl.pack(fill="x", padx=20, pady=(4, 0))
+        self.header = HeaderBar(self.root, self._logo_img, "BAD CHESSBOT",
+                                f"chess.com humanized bot  ·  v{vb.APP_VERSION}")
+        self.header.pack(fill="x", padx=14, pady=(10, 0))
+        self.detail_lbl = tk.Label(self.root, text="Bot not started — press START BOT",
+                                   bg=BG, fg=MUTED, font=(FONT, 10), anchor="w")
+        self.detail_lbl.pack(fill="x", padx=24, pady=(2, 0))
 
-        # red divider line
-        tk.Frame(self.root, bg=ACCENT, height=2).pack(fill="x", padx=18, pady=(10, 0))
-
-        # ---------------- settings ----------------
+        # ---------------- settings card ----------------
         box = tk.Frame(self.root, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         box.pack(fill="x", padx=18, pady=(12, 0))
-        tk.Label(box, text="SETTINGS", bg=PANEL, fg=ACCENT_HI,
-                 font=("Segoe UI", 9, "bold")).grid(row=0, column=0, columnspan=6, sticky="w",
-                                                     padx=14, pady=(10, 2))
+        tk.Label(box, text="◆  SETTINGS", bg=PANEL, fg=ACCENT_HI,
+                 font=(FONT, 9, "bold")).grid(row=0, column=0, columnspan=6, sticky="w",
+                                              padx=16, pady=(12, 0))
 
-        def field(col, label, row=1):
-            tk.Label(box, text=label, bg=PANEL, fg=MUTED, font=("Segoe UI", 9),
-                     anchor="w").grid(row=row, column=col, sticky="w", padx=(14, 6), pady=(8, 0))
+        def field(col, label, row):
+            tk.Label(box, text=label, bg=PANEL, fg=MUTED, font=(FONT, 9),
+                     anchor="w").grid(row=row, column=col, sticky="w", padx=(16, 6), pady=(7, 0))
 
         entry_kw = dict(bg=PANEL_2, fg=FG, insertbackground=ACCENT_HI, relief="flat",
-                        highlightbackground=BORDER, highlightcolor=ACCENT,
-                        highlightthickness=1, font=("Segoe UI", 10), width=14,
-                        selectbackground=ACCENT_DARK, selectforeground=FG)
+                        highlightbackground=BORDER, highlightcolor=ACCENT, highlightthickness=1,
+                        font=(FONT, 10), width=14, selectbackground=ACCENT_DARK, selectforeground=FG)
 
-        def optionmenu(col, var, values, width):
-            om = tk.OptionMenu(box, var, *values)
-            om.configure(bg=PANEL_2, fg=FG, activebackground=BORDER_HI, activeforeground=FG,
-                         relief="flat", highlightthickness=0, font=("Segoe UI", 10),
-                         width=width, anchor="w", padx=8)
-            om["menu"].configure(bg=PANEL_2, fg=FG, activebackground=ACCENT_DARK,
-                                 activeforeground=FG, font=("Segoe UI", 10))
-            om.grid(row=2, column=col, sticky="w", padx=(14, 10), pady=(3, 10))
-            return om
+        def combo(col, var, values, width):
+            cb = ttk.Combobox(box, textvariable=var, values=list(values), state="readonly",
+                              style="Dark.TCombobox", width=width, font=(FONT, 10))
+            cb.grid(row=2, column=col, sticky="w", padx=(16, 10), pady=(3, 10))
+            return cb
 
-        field(0, "Rating")
+        field(0, "Rating", 1)
         self.rating_var = tk.StringVar(value="1300")
         tk.Entry(box, textvariable=self.rating_var, **entry_kw).grid(
-            row=2, column=0, sticky="w", padx=(14, 10), pady=(3, 10), ipady=5)
+            row=2, column=0, sticky="w", padx=(16, 10), pady=(3, 10), ipady=4)
 
-        field(1, "Playstyle")
+        field(1, "Playstyle", 1)
         self.style_var = tk.StringVar(value="Balanced")
-        optionmenu(1, self.style_var, list(vb.PLAYSTYLES.keys()), 11)
+        combo(1, self.style_var, vb.PLAYSTYLES.keys(), 12)
 
-        field(2, "Thinking time (s)")
+        field(2, "Thinking time (s)", 1)
         self.think_var = tk.StringVar(value="2.4")
         tk.Entry(box, textvariable=self.think_var, **entry_kw).grid(
-            row=2, column=2, sticky="w", padx=(14, 10), pady=(3, 10), ipady=5)
+            row=2, column=2, sticky="w", padx=(16, 10), pady=(3, 10), ipady=4)
 
-        field(3, "Time control")
+        field(3, "Time control", 1)
         self.tc_var = tk.StringVar(value="10 min")
-        optionmenu(3, self.tc_var, [n for n, _ in TC_CHOICES], 9)
+        combo(3, self.tc_var, [n for n, _ in TC_CHOICES], 9)
 
-        field(4, "Opponent")
+        field(4, "Opponent", 1)
         self.opp_var = tk.StringVar(value="Computer bot")
-        optionmenu(4, self.opp_var, ["Computer bot", "Online"], 13)
+        combo(4, self.opp_var, ["Computer bot", "Online"], 13)
 
-        field(5, "Bot name (computer)")
+        field(5, "Bot name (computer)", 1)
         self.bot_var = tk.StringVar(value="Iron Pawn")
         tk.Entry(box, textvariable=self.bot_var, **entry_kw).grid(
-            row=2, column=5, sticky="w", padx=(14, 14), pady=(3, 10), ipady=5)
+            row=2, column=5, sticky="w", padx=(16, 16), pady=(3, 10), ipady=4)
 
-        field(0, "End-of-game message", row=3)
+        # divider between bot settings and behaviour settings
+        tk.Frame(box, bg=BORDER, height=1).grid(row=3, column=0, columnspan=6, sticky="we",
+                                                 padx=16, pady=(2, 0))
+
+        field(0, "End-of-game message", 4)
         self.msg_var = tk.StringVar(value="gg wp")
         tk.Entry(box, textvariable=self.msg_var, **{**entry_kw, "width": 34}).grid(
-            row=4, column=0, columnspan=4, sticky="we", padx=(14, 10), pady=(3, 12), ipady=5)
+            row=5, column=0, columnspan=4, sticky="we", padx=(16, 10), pady=(3, 14), ipady=4)
 
-        field(4, "Send chance (%)", row=3)
+        field(4, "Send chance (%)", 4)
         self.msg_prob_var = tk.StringVar(value="20")
         tk.Entry(box, textvariable=self.msg_prob_var, **entry_kw).grid(
-            row=4, column=4, sticky="w", padx=(14, 10), pady=(3, 12), ipady=5)
+            row=5, column=4, sticky="w", padx=(16, 10), pady=(3, 14), ipady=4)
 
-        field(5, "Target accuracy (%)", row=3)
+        field(5, "Target accuracy (%)", 4)
         self.acc_var = tk.StringVar(value="")
         tk.Entry(box, textvariable=self.acc_var, **entry_kw).grid(
-            row=4, column=5, sticky="w", padx=(14, 14), pady=(3, 12), ipady=5)
+            row=5, column=5, sticky="w", padx=(16, 16), pady=(3, 14), ipady=4)
 
         # ---------------- buttons ----------------
         btns = tk.Frame(self.root, bg=BG)
         btns.pack(fill="x", padx=18, pady=(14, 0))
-
-        def mkbtn(text, cmd, bg, fg, hover, width=15, padx=8, pady=9):
-            b = tk.Button(btns, text=text, command=cmd, bg=bg, fg=fg, activebackground=hover,
-                          activeforeground=fg, relief="flat", bd=0, highlightthickness=0,
-                          font=("Segoe UI", 10, "bold"), width=width, cursor="hand2",
-                          padx=padx, pady=pady)
-            b.bind("<Enter>", lambda e: b.configure(bg=hover))
-            b.bind("<Leave>", lambda e: b.configure(bg=bg))
-            return b
-
-        mkbtn("START BOT", self.on_start, ACCENT, "#ffffff", ACCENT_HI).pack(side="left", padx=(0, 8))
-        mkbtn("New game", self.on_new_game, PANEL_2, FG, "#26262e").pack(side="left", padx=(0, 8))
-        mkbtn("Play current game", self.on_play_now, ACCENT_DARK, "#ffffff", "#a0182b",
-              width=17).pack(side="left", padx=(0, 8))
-        mkbtn("Stop game", self.on_stop_game, PANEL_2, FG, "#26262e").pack(side="left", padx=(0, 8))
-        shut = mkbtn("Shut down", self.on_shutdown, PANEL, "#ff6b76", "#2a1216")
-        shut.configure(highlightbackground=BORDER_HI, highlightthickness=1)
-        shut.pack(side="left", padx=(0, 8))
-
-        self.update_btn = mkbtn("Check for updates", self.on_update_click, PANEL_2, "#ff8a95",
-                                "#231318", width=19)
+        RoundButton(btns, "START BOT", self.on_start, kind="primary", width=138).pack(side="left", padx=(0, 8))
+        RoundButton(btns, "New game", self.on_new_game, kind="secondary", width=118).pack(side="left", padx=(0, 8))
+        RoundButton(btns, "Play current game", self.on_play_now, kind="darkred", width=158).pack(side="left", padx=(0, 8))
+        RoundButton(btns, "Stop game", self.on_stop_game, kind="secondary", width=112).pack(side="left", padx=(0, 8))
+        RoundButton(btns, "Shut down", self.on_shutdown, kind="outline", width=112).pack(side="left", padx=(0, 8))
+        self.update_btn = RoundButton(btns, "Check for updates", self.on_update_click,
+                                      kind="update", width=176)
         self.update_btn.pack(side="right")
 
-        hint = ("IDLE = browser open, nothing in progress; the bot does nothing. Start a game in the "
-                "browser (or click 'New game') and it plays automatically once it detects a game. "
-                "If it misses the game, click 'Play current game'.\n"
-                "Online safeguards: daily caps (4 wins / 8 games / 3-win streak), looser moves at low "
-                "ratings and longer thinks on critical positions. Computer bot games are unaffected.\n"
-                "Target accuracy (%): optional - the humanizer adapts loose moves + window toward it "
-                "(e.g. 80); blank = rating-based.")
-        tk.Label(self.root, text=hint, bg=BG, fg=MUTED, justify="left", wraplength=890,
-                 font=("Segoe UI", 9)).pack(fill="x", padx=20, pady=(10, 0))
+        # ---------------- hints ----------------
+        hint = ("IDLE = browser open, waiting; start a game in the browser (or click New game) and the bot takes over "
+                "automatically. If it misses the game, click Play current game.\n"
+                "Online safeguards: 4 wins / 8 games / 3-win streak per day  ·  looser moves at low ratings  ·  "
+                "longer thinks on critical positions  ·  Target accuracy (%) blank = rating-based.")
+        tk.Label(self.root, text=hint, bg=BG, fg=MUTED, justify="left", wraplength=900,
+                 font=(FONT, 9)).pack(fill="x", padx=22, pady=(12, 0))
 
-        # ---------------- log ----------------
-        self.log = tk.Text(self.root, bg="#0a0a0c", fg="#d9ccd0", insertbackground=ACCENT_HI,
-                           relief="flat", font=("Consolas", 9), wrap="word", state="disabled",
-                           height=14, highlightbackground=BORDER, highlightthickness=1,
-                           selectbackground=ACCENT_DARK, selectforeground=FG, padx=8, pady=6)
-        self.log.pack(fill="both", expand=True, padx=18, pady=(10, 14))
-        self._log(f"Ready. Bad Chessbot v{vb.APP_VERSION} - press START BOT to launch the browser and Stockfish.")
+        # ---------------- activity log card ----------------
+        log_card = tk.Frame(self.root, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        log_card.pack(fill="both", expand=True, padx=18, pady=(12, 8))
+        lh = tk.Frame(log_card, bg=PANEL)
+        lh.pack(fill="x", padx=12, pady=(8, 4))
+        tk.Label(lh, text="◆  ACTIVITY LOG", bg=PANEL, fg=ACCENT_HI, font=(FONT, 9, "bold")).pack(side="left")
+
+        body = tk.Frame(log_card, bg=PANEL)
+        body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        self.log = tk.Text(body, bg="#08080a", fg="#d9ccd0", insertbackground=ACCENT_HI, relief="flat",
+                           font=("Consolas", 9), wrap="word", state="disabled", height=12,
+                           highlightbackground=BORDER, highlightthickness=1, selectbackground=ACCENT_DARK,
+                           selectforeground=FG, padx=10, pady=8)
+        sb = ttk.Scrollbar(body, orient="vertical", command=self.log.yview, style="Dark.Vertical.TScrollbar")
+        self.log.configure(yscrollcommand=sb.set)
+        self.log.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y", padx=(6, 0))
+        # coloured log tags
+        self.log.tag_configure("ratings", foreground="#ff8a95")
+        self.log.tag_configure("game", foreground="#ffffff", font=("Consolas", 9, "bold"))
+        self.log.tag_configure("safety", foreground="#f5b544")
+        self.log.tag_configure("chat", foreground="#7ee2a8")
+        self.log.tag_configure("update", foreground="#8ab4ff")
+        self.log.tag_configure("error", foreground="#ff4d5a")
+        self.log.tag_configure("dim", foreground=MUTED)
+
+        # ---------------- footer ----------------
+        foot = tk.Frame(self.root, bg=BG)
+        foot.pack(fill="x", padx=22, pady=(0, 8))
+        tk.Label(foot, text=f"Bad Chessbot v{vb.APP_VERSION}", bg=BG, fg="#5e565a",
+                 font=(FONT, 8)).pack(side="left")
+        tk.Label(foot, text="GPL-3.0  ·  github.com/badoverse/bad-chessbot", bg=BG, fg="#5e565a",
+                 font=(FONT, 8)).pack(side="right")
+
+        self._log(f"Ready. Bad Chessbot v{vb.APP_VERSION} — press START BOT to launch the browser and Stockfish.")
 
     # ---------- helpers ----------
     def _log(self, text):
+        s = str(text).rstrip()
+        t = s.lstrip().lower()
+        tag = None
+        if t.startswith("[ratings]"):
+            tag = "ratings"
+        elif t.startswith("game finished") or t.startswith("--- game") or t.startswith("game stopped"):
+            tag = "game"
+        elif t.startswith("[safety]"):
+            tag = "safety"
+        elif t.startswith("[chat]"):
+            tag = "chat"
+        elif t.startswith("[update]"):
+            tag = "update"
+        elif "error" in t or "failed" in t or "could not" in t or t.startswith("[parse-fail"):
+            tag = "error"
+        elif t.startswith("ready.") or t.startswith("bot started"):
+            tag = "dim"
         self.log.configure(state="normal")
-        self.log.insert("end", text.rstrip() + "\n")
+        self.log.insert("end", s + "\n", (tag,) if tag else ())
         self.log.see("end")
         self.log.configure(state="disabled")
 
     def _set_status(self, status, detail=""):
         status = status if status in STATUS_COLORS else "closed"
-        self.status_lbl.configure(text=f"●  {status.upper()}", fg=STATUS_COLORS[status])
+        try:
+            self.header.set_status(status)
+        except Exception:
+            pass
         if detail:
             self.detail_lbl.configure(text=detail)
 
@@ -645,12 +821,8 @@ class ChessBotGUI:
 
     # ---------- self-update from GitHub releases ----------
     def _update_btn(self, text, accent=False, state="normal"):
-        """Style the update button; accent=True makes it the crimson call-to-action."""
-        b = self.update_btn
-        bg, fg, hover = (ACCENT, "#ffffff", ACCENT_HI) if accent else (PANEL_2, "#ff8a95", "#231318")
-        b.configure(text=text, bg=bg, fg=fg, activebackground=hover, state=state)
-        b.bind("<Enter>", lambda e: b.configure(bg=hover) if str(b["state"]) != "disabled" else None)
-        b.bind("<Leave>", lambda e: b.configure(bg=bg) if str(b["state"]) != "disabled" else None)
+        """Update the self-update button (crimson call-to-action when accent)."""
+        self.update_btn.set(text=text, kind="accent" if accent else "update", state=state)
 
     def on_update_click(self):
         if self._downloading or self._update_busy:

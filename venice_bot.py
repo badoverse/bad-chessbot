@@ -11,7 +11,7 @@ import chess.engine
 from playwright.async_api import async_playwright
 
 BASE = "https://www.chess.com"
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 FROZEN = bool(getattr(sys, "frozen", False))
 if FROZEN:
     # installed build: read-only resources live in the app dir, writable data
