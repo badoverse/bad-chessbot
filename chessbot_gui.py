@@ -530,10 +530,23 @@ class ChessBotGUI:
         root.configure(bg=BG)
         root.geometry("980x870")
         root.minsize(880, 760)
+        # Window / taskbar icon. iconbitmap(default=...) alone only replaced the
+        # 32px class icon, so the title bar and taskbar still drew Tk's default
+        # blue feather (WM_GETICON empty, small class icon untouched). Set the
+        # 512px photo icon first, then iconbitmap WITHOUT `default=` so both
+        # WM_GETICON small/big and the class icons are the red pawn logo.
+        self._win_icon = None
+        try:
+            big = vb.RES_DIR / "assets" / "logo.png"
+            if big.exists():
+                self._win_icon = tk.PhotoImage(file=str(big))
+                root.iconphoto(True, self._win_icon)
+        except Exception:
+            pass
         try:
             ico = vb.RES_DIR / "assets" / "logo.ico"
             if ico.exists():
-                root.iconbitmap(default=str(ico))
+                root.iconbitmap(str(ico))
         except Exception:
             pass
         self._build()
