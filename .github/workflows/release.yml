@@ -1,0 +1,79 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install chess playwright==1.66.0 pyinstaller
+
+      - name: Download Playwright Chromium
+        shell: pwsh
+        run: |
+          $env:PLAYWRIGHT_BROWSERS_PATH = "${{ github.workspace }}\ms-playwright"
+          playwright install chromium
+          $dir = Get-ChildItem "${{ github.workspace }}\ms-playwright" -Directory -Filter "chromium-*" |
+            Where-Object { $_.Name -notmatch "headless" } | Select-Object -First 1
+          if (-not $dir) { throw "chromium folder not found" }
+          "CHROMIUM_DIR=$($dir.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "CHROMIUM_NAME=$($dir.Name)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Chromium: $($dir.FullName)"
+
+      - name: Build ChessBot.exe with PyInstaller
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name ChessBot `
+            --collect-all playwright `
+            --add-data "stockfish;stockfish" `
+            chessbot_gui.py
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $ver = "${{ github.ref_name }}".TrimStart("v")
+          } else {
+            $ver = "0.0.0-dev"
+          }
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          & $iscc "/DMyAppVersion=$ver" "packaging\installer.iss"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BadChessBot-Setup
+          path: dist/installer/*.exe
+          if-no-files-found: error
+
+      - name: Attach installer to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/installer/*.exe
+          generate_release_notes: true

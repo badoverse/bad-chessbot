@@ -1,0 +1,25 @@
+# python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# chess.com browser profile (login cookies - never commit)
+profile/
+
+# local runtime data
+audit.jsonl
+safety_state.json
+run_test.log
+crash.log
+
+# build outputs
+build/
+dist/
+ms-playwright/
+*.spec
+
+# misc
+.env
+Thumbs.db
+desktop.ini
