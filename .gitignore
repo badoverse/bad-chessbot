@@ -12,6 +12,7 @@ audit.jsonl
 safety_state.json
 run_test.log
 crash.log
+updates/
 
 # build outputs
 build/

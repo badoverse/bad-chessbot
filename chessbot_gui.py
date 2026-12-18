@@ -18,6 +18,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 import traceback
 import urllib.error
 import urllib.request
@@ -205,6 +206,7 @@ def check_for_update(current=None):
             "newer": _ver_tuple(tag) > _ver_tuple(current),
             "asset_url": (setup or {}).get("browser_download_url"),
             "asset_name": (setup or {}).get("name"),
+            "asset_size": (setup or {}).get("size"),
             "html_url": data.get("html_url") or RELEASES_URL}
 
 
@@ -871,6 +873,32 @@ class ChessBotGUI:
                     self._update_btn("Check for updates")
             self.root.after(4000, reset)
 
+    @staticmethod
+    def _pick_download_dest(name):
+        """Choose a writable destination for the installer (never a locked file).
+
+        Prefers %LOCALAPPDATA%\\ChessBot\\updates\\<name>; if that path already
+        exists and is locked (e.g. a running installer / antivirus scan) falls
+        back to a timestamped filename instead of failing with PermissionError.
+        """
+        updir = os.path.join(str(vb.ROOT), "updates")
+        try:
+            os.makedirs(updir, exist_ok=True)
+        except Exception:
+            updir = tempfile.gettempdir()
+        base, ext = os.path.splitext(name)
+        cand = os.path.join(updir, name)
+        for attempt in range(3):
+            try:
+                if os.path.exists(cand):
+                    os.remove(cand)
+                with open(cand + ".part", "ab"):
+                    pass
+                return cand
+            except OSError:
+                cand = os.path.join(updir, f"{base}-{time.strftime('%H%M%S')}-{attempt}{ext}")
+        return os.path.join(tempfile.gettempdir(), f"{base}-{int(time.time())}{ext}")
+
     def _start_download(self, info):
         url = info.get("asset_url")
         if not url:
@@ -879,7 +907,18 @@ class ChessBotGUI:
             webbrowser.open(info.get("html_url") or RELEASES_URL)
             return
         name = info.get("asset_name") or f"BadChessBot-Setup-{info['latest']}.exe"
-        dest = os.path.join(tempfile.gettempdir(), name)
+        # already downloaded completely? skip the download and offer to install it
+        size = info.get("asset_size")
+        for full in (os.path.join(str(vb.ROOT), "updates", name),
+                     os.path.join(tempfile.gettempdir(), name)):
+            try:
+                if os.path.exists(full) and size and os.path.getsize(full) == int(size):
+                    self._log(f"[update] {name} is already downloaded")
+                    self._prompt_install(full, name)
+                    return
+            except Exception:
+                pass
+        dest = self._pick_download_dest(name)
         self._downloading = True
         self._update_btn("Downloading...", state="disabled")
         self._log(f"[update] downloading {name} ...")
@@ -888,10 +927,24 @@ class ChessBotGUI:
             self.events.put(("update_progress", (pct, got, total)))
 
         def work():
+            tmp = dest + ".part"
             try:
-                download_file(url, dest, prog)
+                download_file(url, tmp, prog)
+                try:
+                    if os.path.exists(dest):
+                        os.remove(dest)
+                    os.replace(tmp, dest)
+                except Exception:
+                    alt = os.path.join(os.path.dirname(dest),
+                                       f"BadChessBot-Setup-{info.get('latest', 'new')}-{int(time.time())}.exe")
+                    os.replace(tmp, alt)
+                    dest = alt
                 self.events.put(("update_done", {"path": dest, "name": name}))
             except Exception as e:
+                try:
+                    os.remove(tmp)
+                except Exception:
+                    pass
                 self.events.put(("update_done", {"error": str(e)}))
         threading.Thread(target=work, daemon=True).start()
 
@@ -906,6 +959,10 @@ class ChessBotGUI:
         path = payload["path"]
         name = payload.get("name", os.path.basename(path))
         self._log(f"[update] downloaded {name} -> {path}")
+        self._prompt_install(path, name)
+
+    def _prompt_install(self, path, name):
+        latest = (self._update_info or {}).get("latest", "")
         if not messagebox.askyesno(
                 "Update ready",
                 f"Downloaded {name}.\n\nBad Chessbot will close and the installer will start. Continue?"):
@@ -922,7 +979,11 @@ class ChessBotGUI:
 
     def _launch_installer(self, path):
         try:
-            subprocess.Popen(f'timeout /t 2 /nobreak >nul & start "" "{path}"', shell=True)
+            # a short ping delay gives this process time to exit before Inno Setup
+            # starts (otherwise it complains that Bad Chessbot is still running)
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            subprocess.Popen(f'ping -n 3 127.0.0.1 >nul & start "" "{path}"',
+                             shell=True, creationflags=flags)
         except Exception as e:
             messagebox.showerror("Update", f"Could not start installer:\n{e}")
             return
