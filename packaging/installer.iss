@@ -30,6 +30,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile=..\assets\logo.ico
 SetupLogging=yes
+; prevent double-clicks from launching several competing setups at once
+SetupMutex=BadChessbotSetupMutex
 
 ; ---- black / crimson theme (Inno Setup 6.6+ dark style) ----
 WizardStyle=modern dark includetitlebar hidebevels
@@ -51,8 +53,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\dist\ChessBot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Playwright Chromium runtime (folder name must be chromium-<rev>, resolved via PLAYWRIGHT_BROWSERS_PATH)
 Source: "{#ChromiumDir}\*"; DestDir: "{app}\ms-playwright\{#ChromiumName}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; installer background music (extracted to {tmp} and played with MCI from [Code])
-Source: "installer_assets\installer_music.mp3"; Flags: dontcopy
+; installer background music (extracted to {tmp} and played with MCI from [Code]).
+; solidbreak + nocompression keep the MP3 in its own uncompressed block so
+; ExtractTemporaryFile can seek straight to it instead of decompressing the
+; whole app+Chromium solid archive first (which made startup take ~40s).
+Source: "installer_assets\installer_music.mp3"; Flags: dontcopy noencryption solidbreak nocompression
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -70,6 +75,7 @@ var
   MuteButton: TNewButton;
   MusicMuted: Boolean;
   MusicReady: Boolean;
+  MusicStarted: Boolean;
 
 procedure MusicCmd(const Cmd: String);
 begin
@@ -118,6 +124,7 @@ procedure InitializeWizard;
 begin
   MusicMuted := False;
   MusicReady := False;
+  MusicStarted := False;
 
   MuteButton := TNewButton.Create(WizardForm);
   MuteButton.Parent := WizardForm;
@@ -128,10 +135,24 @@ begin
   MuteButton.Caption := 'Mute music';
   MuteButton.OnClick := @MuteButtonClick;
 
-  if not WizardSilent then
-    StartMusic;
-  if not MusicReady then
+  if WizardSilent then
     MuteButton.Enabled := False;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  { Start the music only once the first wizard page is actually shown, so the
+    window appears immediately instead of waiting for the track extraction. }
+  if not MusicStarted then
+  begin
+    MusicStarted := True;
+    if not WizardSilent then
+    begin
+      StartMusic;
+      if not MusicReady then
+        MuteButton.Enabled := False;
+    end;
+  end;
 end;
 
 procedure DeinitializeSetup;
