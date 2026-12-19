@@ -45,6 +45,7 @@ FG = "#f2e9e9"
 MUTED = "#9b8e92"
 STATUS_COLORS = {"idle": "#f5a524", "playing": "#ff2e43", "closed": "#8b8b95"}
 TC_CHOICES = [("1 min", 60), ("3 min", 180), ("5 min", 300), ("10 min", 600), ("15 + 10", 900)]
+DOWNLOAD_STALL_SECS = 60
 FONT = "Segoe UI"
 STATUS_STYLES = {
     "idle":    {"fg": "#f5b544", "bg": "#241a08", "border": "#5a4312"},
@@ -210,8 +211,12 @@ def check_for_update(current=None):
             "html_url": data.get("html_url") or RELEASES_URL}
 
 
-def download_file(url, dest, progress=None):
-    """Download a release asset to dest; progress(pct, got, total) every ~5%."""
+def download_file(url, dest, progress=None, activity=None):
+    """Download a release asset to dest; progress(pct, got, total) every ~5%.
+
+    activity(got, total) is called after every chunk so callers can detect a
+    stalled transfer regardless of how slowly the percentage advances.
+    """
     hdrs = {"User-Agent": f"BadChessbot/{vb.APP_VERSION}"}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
@@ -226,6 +231,8 @@ def download_file(url, dest, progress=None):
                 break
             f.write(chunk)
             got += len(chunk)
+            if activity:
+                activity(got, total)
             if total and progress:
                 pct = int(got * 100 / total)
                 if pct >= last + 5:
@@ -526,6 +533,8 @@ class ChessBotGUI:
         self._update_info = None
         self._update_busy = False
         self._downloading = False
+        self._dl_token = 0
+        self._dl_activity = 0.0
         root.title("Bad Chessbot")
         root.configure(bg=BG)
         root.geometry("980x870")
@@ -766,9 +775,14 @@ class ChessBotGUI:
                     elif kind == "update_check":
                         self._on_update_check_result(payload)
                     elif kind == "update_progress":
-                        pct, got, total = payload
+                        pct, got, total = payload[:3]
+                        if len(payload) > 3 and payload[3] != self._dl_token:
+                            continue
+                        self._dl_activity = time.time()
                         self._log(f"[update] downloading ... {pct}% ({got/1e6:.1f}/{total/1e6:.1f} MB)")
                     elif kind == "update_done":
+                        if payload.get("token") not in (None, self._dl_token):
+                            continue
                         self._on_update_downloaded(payload)
                 except Exception:
                     pass
@@ -932,34 +946,70 @@ class ChessBotGUI:
             except Exception:
                 pass
         dest = self._pick_download_dest(name)
+        self._dl_token += 1
+        token = self._dl_token
         self._downloading = True
+        self._dl_activity = time.time()
         self._update_btn("Downloading...", state="disabled")
         self._log(f"[update] downloading {name} ...")
+        self.root.after(5000, lambda: self._watch_download(token))
 
         def prog(pct, got, total):
-            self.events.put(("update_progress", (pct, got, total)))
+            self.events.put(("update_progress", (pct, got, total, token)))
+
+        def beat(got, total):
+            # called from the worker thread after every chunk (watchdog heartbeat)
+            self._dl_activity = time.time()
 
         def work():
-            tmp = dest + ".part"
+            # IMPORTANT: use a new local (`dst`) and never assign to `dest` in
+            # here. Assigning to `dest` (the old fallback branch did) makes it a
+            # local for the whole function, so `dest + ".part"` raised
+            # UnboundLocalError before the try block, silently killing the
+            # thread and leaving the UI stuck on "Downloading..." forever.
+            dst = dest
+            tmp = dst + ".part"
             try:
-                download_file(url, tmp, prog)
+                download_file(url, tmp, prog, beat)
                 try:
-                    if os.path.exists(dest):
-                        os.remove(dest)
-                    os.replace(tmp, dest)
+                    if os.path.exists(dst):
+                        os.remove(dst)
+                    os.replace(tmp, dst)
                 except Exception:
-                    alt = os.path.join(os.path.dirname(dest),
+                    alt = os.path.join(os.path.dirname(dst),
                                        f"BadChessBot-Setup-{info.get('latest', 'new')}-{int(time.time())}.exe")
                     os.replace(tmp, alt)
-                    dest = alt
-                self.events.put(("update_done", {"path": dest, "name": name}))
+                    dst = alt
+                self.events.put(("update_done", {"path": dst, "name": name, "token": token}))
             except Exception as e:
                 try:
                     os.remove(tmp)
                 except Exception:
                     pass
-                self.events.put(("update_done", {"error": str(e)}))
-        threading.Thread(target=work, daemon=True).start()
+                self.events.put(("update_done", {"error": str(e), "token": token}))
+        try:
+            threading.Thread(target=work, daemon=True).start()
+        except Exception as e:
+            self._downloading = False
+            latest = (self._update_info or {}).get("latest", "")
+            self._log(f"[update] could not start download: {e}")
+            self._update_btn(f"Update to v{latest}" if latest else "Check for updates",
+                             accent=bool(latest))
+
+    def _watch_download(self, token):
+        """Re-enable the update button if a download worker dies or stalls silently."""
+        if not self._downloading or token != self._dl_token:
+            return
+        idle = time.time() - self._dl_activity
+        if idle >= DOWNLOAD_STALL_SECS:
+            self._downloading = False
+            self._dl_token += 1  # ignore any late events from the abandoned worker
+            latest = (self._update_info or {}).get("latest", "")
+            self._log(f"[update] download stalled for {int(idle)}s - click the update button to retry")
+            self._update_btn(f"Update to v{latest}" if latest else "Check for updates",
+                             accent=bool(latest))
+            return
+        self.root.after(5000, lambda: self._watch_download(token))
 
     def _on_update_downloaded(self, payload):
         self._downloading = False
