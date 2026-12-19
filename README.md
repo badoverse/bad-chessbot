@@ -45,9 +45,6 @@ ratings + accuracy logs, end-of-game chat messages and online safety caps.
 
 Releases ship `BadChessBot-Setup-<version>.exe` (built by `.github/workflows/release.yml`): a full
 standalone Windows installer that bundles the app (PyInstaller), Playwright Chromium and Stockfish.
-The installer is styled black/crimson with the logo, plays
-[OMORI OST – By Your Side (Extended Version)](https://music.youtube.com/watch?v=BYAWqn283KI)
-in the background and has a **Mute music** button.
 It installs per-user to `%LOCALAPPDATA%\Programs\BadChessBot` with Start-menu / optional desktop
 shortcuts and stores the browser profile, `audit.jsonl` and `safety_state.json` in
 `%LOCALAPPDATA%\ChessBot`. Push a tag (`v1.0.1`) to build and attach the installer to a GitHub
