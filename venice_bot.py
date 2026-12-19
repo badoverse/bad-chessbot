@@ -11,7 +11,7 @@ import chess.engine
 from playwright.async_api import async_playwright
 
 BASE = "https://www.chess.com"
-APP_VERSION = "1.0.10"
+APP_VERSION = "1.0.11"
 FROZEN = bool(getattr(sys, "frozen", False))
 if FROZEN:
     # installed build: read-only resources live in the app dir, writable data
@@ -784,6 +784,21 @@ def is_online_game(page):
     if "/play/computer/" in u or "/game/computer/" in u:
         return False
     return "/game/" in u
+
+
+def online_gate(cfg, page, manual=False):
+    """Decide whether the current page may be played.
+
+    Returns (blocked, why, overridden). Automatic detection respects the daily
+    online caps, while `manual=True` (the GUI's 'Play current game' button)
+    lets the user explicitly override the pause for this game.
+    """
+    if not is_online_game(page):
+        return False, "", False
+    blocked, why = online_limit_reached(cfg)
+    if blocked and not manual:
+        return True, why, False
+    return False, why, bool(blocked and manual)
 
 LOOSE_BY_RATING = [(900, 0.30), (1200, 0.22), (1500, 0.14), (1800, 0.08), (9999, 0.03)]
 

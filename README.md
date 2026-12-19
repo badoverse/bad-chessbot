@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=for-the-badge" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/python-3.14-3776AB?style=for-the-badge" alt="Python 3.14">
   <img src="https://img.shields.io/badge/engine-Stockfish-444444?style=for-the-badge" alt="Stockfish">
-  <img src="https://img.shields.io/badge/release-v1.0.10-blue?style=for-the-badge" alt="Release v1.0.10">
+  <img src="https://img.shields.io/badge/release-v1.0.11-blue?style=for-the-badge" alt="Release v1.0.11">
   <img src="https://img.shields.io/badge/license-GPL--3.0-green?style=for-the-badge" alt="GPL-3.0">
 </p>
 
@@ -92,6 +92,8 @@ Buttons:
 - **New game** — starts a game with the chosen settings (computer bot, or a real online game after a
   confirmation prompt).
 - **Play current game** — manual switch to `PLAYING` when auto-detection misses a game on screen.
+  It also explicitly overrides the online safety pause for the current game (logged as
+  `[safety] manual switch: playing despite ...`); automatic detection still respects the caps.
 - **Stop game** — aborts the current game and returns to `IDLE`.
 - **Shut down** — closes browser + engine (`CLOSED`).
 - **Check for updates** — asks GitHub for the latest release (also checked silently at
@@ -122,7 +124,8 @@ which also works against bots so it can be tested safely.
 
 - **Daily caps** (`safety_state.json`, resets each day): stops playing new online games after
   **4 wins**, **8 games**, or a **3-win streak**. The current game always finishes; the next online
-  game is left unplayed with a `[safety]` log line. (`Config.max_online_wins_per_day`,
+  game is left unplayed with a `[safety]` log line. Clicking **Play current game** overrides the
+  pause for that one game. (`Config.max_online_wins_per_day`,
   `max_online_games_per_day`, `max_online_win_streak`.)
 - **Human accuracy**: at low rating inputs the bot deliberately plays a worse-but-safe move on
   ~22–30% of moves (`loose_prob`, tag `loose`), and the Humanizer window widens when it is playing

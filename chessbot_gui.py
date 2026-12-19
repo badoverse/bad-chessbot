@@ -507,9 +507,8 @@ class BotController:
                 in_cooldown = asyncio.get_running_loop().time() < cooldown_until
                 active = force_play or (not in_cooldown and await vb.detect_active_game(page))
                 if active:
-                    blocked, why = False, ""
-                    if vb.is_online_game(page):
-                        blocked, why = vb.online_limit_reached(cfg)
+                    manual = force_play
+                    blocked, why, overridden = vb.online_gate(cfg, page, manual=manual)
                     if blocked:
                         if self._last_limit_note != why:
                             self.emit_log(f"[safety] online game left unplayed: {why}")
@@ -517,8 +516,10 @@ class BotController:
                         force_play = False
                         self.emit_state("idle", f"Safety stop - {why}")
                     else:
+                        if overridden:
+                            self.emit_log(f"[safety] manual switch: playing despite {why}")
                         self._last_limit_note = ""
-                        detail = "Manual: playing current page" if force_play else "Game detected - playing"
+                        detail = "Manual: playing current page" if manual else "Game detected - playing"
                         self.emit_state("playing", detail)
                         play_task = asyncio.create_task(run_game(cfg))
 
