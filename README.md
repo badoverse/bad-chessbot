@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=for-the-badge" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/python-3.14-3776AB?style=for-the-badge" alt="Python 3.14">
   <img src="https://img.shields.io/badge/engine-Stockfish-444444?style=for-the-badge" alt="Stockfish">
-  <img src="https://img.shields.io/badge/release-v1.0.11-blue?style=for-the-badge" alt="Release v1.0.11">
+  <img src="https://img.shields.io/badge/release-v1.0.12-blue?style=for-the-badge" alt="Release v1.0.12">
   <img src="https://img.shields.io/badge/license-GPL--3.0-green?style=for-the-badge" alt="GPL-3.0">
 </p>
 
@@ -98,6 +98,13 @@ Buttons:
   (`Update to vX.Y.Z`): clicking downloads it and launches the installer automatically
   (the app closes first so the installer can replace the files). Works when the repo is
   public; for a private repo set `GITHUB_TOKEN` (or `GH_TOKEN`) so the API is reachable.
+
+**Live settings:** editing any field (rating, playstyle, thinking time, time control, opponent, bot
+name, end message/chance, target accuracy) is pushed to the running bot after a ~300 ms debounce
+(`[settings] live update applied: ...`), no restart needed. In-game settings (rating, playstyle,
+thinking time, target accuracy, end message/chance) apply from the next move; opponent, bot name
+and time control apply to the next **New game**. Half-typed/invalid values are ignored silently
+until they become valid.
 
 Playstyles: `Balanced`, `Solid` (tighter, fewer mistakes), `Aggressive` (more captures/checks,
 looser) and `Casual` (looser, more mistakes and chat).

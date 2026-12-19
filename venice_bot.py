@@ -11,7 +11,7 @@ import chess.engine
 from playwright.async_api import async_playwright
 
 BASE = "https://www.chess.com"
-APP_VERSION = "1.0.11"
+APP_VERSION = "1.0.12"
 FROZEN = bool(getattr(sys, "frozen", False))
 if FROZEN:
     # installed build: read-only resources live in the app dir, writable data
@@ -169,19 +169,45 @@ def make_config(rating=1300, games=6, tc=600, vs_bot=False, bot_name="",
 class Humanizer:
     def __init__(self, cfg):
         self.cfg = cfg
-        style = PLAYSTYLES.get(cfg.playstyle, PLAYSTYLES["Balanced"])
-        ta = float(getattr(cfg, "target_accuracy", 0.0) or 0.0)
-        if ta > 0:
-            # explicit accuracy target: convert it to an equivalent target CPL
-            self.target = cpl_for_accuracy(ta)
-        else:
-            self.target = cfg.target_cpl * style["cpl_mult"]
-        self.window = 55.0 * style["window_mult"]
+        self._cfg_sig = None
+        self._style_name = None
+        self.target = cfg.target_cpl
+        self.window = 55.0
         self.hist = collections.deque(maxlen=40)
         self.acc_hist = collections.deque(maxlen=12)
         self.loose_mult = 1.0
         self.game = []
         self._clock = 600.0
+        self.sync_cfg()
+
+    def sync_cfg(self):
+        """Re-read settings that may have been changed live from the GUI."""
+        style_name = getattr(self.cfg, "playstyle", "Balanced")
+        style = PLAYSTYLES.get(style_name, PLAYSTYLES["Balanced"])
+        ta = float(getattr(self.cfg, "target_accuracy", 0.0) or 0.0)
+        target_cpl = float(getattr(self.cfg, "target_cpl", 58.0))
+        sig = (style_name, round(ta, 3), round(target_cpl, 3))
+        if sig == self._cfg_sig:
+            return
+        first = self._cfg_sig is None
+        old_style = self._style_name
+        self._cfg_sig = sig
+        self._style_name = style_name
+        if ta > 0:
+            # explicit accuracy target: convert it to an equivalent target CPL
+            self.target = cpl_for_accuracy(ta)
+        else:
+            self.target = target_cpl * style["cpl_mult"]
+        base_window = 55.0 * style["window_mult"]
+        if first:
+            self.window = base_window
+        elif old_style and old_style != style_name:
+            old_mult = PLAYSTYLES.get(old_style, PLAYSTYLES["Balanced"])["window_mult"]
+            self.window = max(12.0, min(260.0, self.window * style["window_mult"] / old_mult))
+        elif ta > 0:
+            # switching to an explicit accuracy target: restart the window from
+            # the style baseline so the loose-move controller can converge
+            self.window = base_window
 
     def reset_game(self):
         self.game = []
@@ -195,6 +221,7 @@ class Humanizer:
         return max(10.0, min(w, 340.0))
 
     def record(self, cpl, acc=None):
+        self.sync_cfg()
         self.hist.append(cpl); self.game.append(cpl)
         # ---- explicit accuracy target: adapt loose probability so measured
         # per-move accuracy converges to cfg.target_accuracy ----
@@ -979,6 +1006,7 @@ async def play_game(page, eng, cfg, hz, color, line, stop_event=None):
         tcap = min(max(clock * 0.08, 1.5), max(2.0, cfg.think_base * 3.0))
         infos = await asyncio.to_thread(
             lambda: eng.analyse(board, chess.engine.Limit(depth=d, time=tcap), multipv=8))
+        hz.sync_cfg()
         move, cp, best, tag = choose(board, infos, hz, prev_eval, ply)
         # Accuracy safeguard: sometimes deliberately play a worse (but still
         # safe) move so accuracy stays in a believable human band. If an

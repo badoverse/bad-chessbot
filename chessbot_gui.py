@@ -241,6 +241,21 @@ def download_file(url, dest, progress=None, activity=None):
     return dest
 
 
+def apply_cfg_inplace(dst, src):
+    """Copy settings from `src` into `dst`, keeping dst's identity.
+
+    Running games hold a reference to the original Config object, so mutating it
+    in place makes live GUI updates take effect without restarting the bot.
+    """
+    if src is None:
+        return dst
+    if dst is None:
+        return src
+    for k, v in vars(src).items():
+        setattr(dst, k, v)
+    return dst
+
+
 def fmt_rating_side(label, who, before, after):
     """Format one side of the post-game rating log line."""
     before, after = before or {}, after or {}
@@ -426,7 +441,7 @@ class BotController:
                 cmd, kw = None, {}
 
             if cmd == "start":
-                cfg = kw["cfg"]
+                cfg = apply_cfg_inplace(cfg, kw.get("cfg"))
                 force_play = False
                 try:
                     await launch(cfg)
@@ -439,9 +454,10 @@ class BotController:
                     self.emit_log(f"start failed: {e!r}")
                     self.emit_state("closed", f"Failed to start: {e}")
             elif cmd == "update":
-                cfg = kw["cfg"]
+                # mutate in place so a running game picks up the new settings
+                cfg = apply_cfg_inplace(cfg, kw.get("cfg"))
             elif cmd == "new_game":
-                cfg = kw.get("cfg") or cfg
+                cfg = apply_cfg_inplace(cfg, kw.get("cfg"))
                 if not running or vb.page_closed(page):
                     self.emit_log("Bot is not running - press 'Start bot' first")
                 else:
@@ -560,6 +576,11 @@ class ChessBotGUI:
         except Exception:
             pass
         self._build()
+        self._live_after = None
+        self._last_live_sig = None
+        for _var in (self.rating_var, self.style_var, self.think_var, self.tc_var,
+                     self.opp_var, self.bot_var, self.msg_var, self.msg_prob_var, self.acc_var):
+            _var.trace_add("write", self._on_setting_changed)
         self.root.after(100, self._drain_events)
         self.root.after(2500, lambda: self._start_update_check(silent=True))
 
@@ -793,7 +814,7 @@ class ChessBotGUI:
             # always re-arm so one bad event can never freeze the UI updates
             self.root.after(100, self._drain_events)
 
-    def _read_cfg(self):
+    def _read_cfg(self, silent=False):
         try:
             rating = int(self.rating_var.get().strip())
             if not 400 <= rating <= 3500:
@@ -811,7 +832,8 @@ class ChessBotGUI:
                 if not 10 <= target_acc <= 99.5:
                     raise ValueError("accuracy target must be 10-99.5 (%) or blank for auto")
         except Exception as e:
-            messagebox.showerror("Invalid settings", str(e))
+            if not silent:
+                messagebox.showerror("Invalid settings", str(e))
             return None
         tc = dict(TC_CHOICES).get(self.tc_var.get(), 600)
         vs_bot = self.opp_var.get() != "Online"
@@ -821,6 +843,41 @@ class ChessBotGUI:
                               end_message=self.msg_var.get().strip(),
                               end_message_prob=prob / 100.0,
                               target_accuracy=target_acc)
+
+    # ---------- live settings (apply while the bot is running) ----------
+    def _on_setting_changed(self, *_):
+        """Debounce edits and push the new settings to the running bot."""
+        try:
+            if self._live_after is not None:
+                self.root.after_cancel(self._live_after)
+        except Exception:
+            pass
+        self._live_after = self.root.after(300, self._push_live_cfg)
+
+    @staticmethod
+    def _cfg_sig(c):
+        return (c.rating, c.playstyle, round(c.think_base, 3), c.tc_seconds, c.vs_bot,
+                c.bot_name, c.end_message, round(c.end_message_prob, 4),
+                round(c.target_accuracy, 3))
+
+    def _push_live_cfg(self):
+        self._live_after = None
+        # silent: half-typed values (e.g. "1" on the way to "1300") are skipped
+        cfg = self._read_cfg(silent=True)
+        if cfg is None:
+            return
+        self.controller.send("update", cfg=cfg)
+        sig = self._cfg_sig(cfg)
+        if sig == self._last_live_sig:
+            return
+        self._last_live_sig = sig
+        opp = f"computer bot ({cfg.bot_name or 'Iron Pawn'})" if cfg.vs_bot else "online"
+        tc_label = {sec: label for label, sec in TC_CHOICES}.get(cfg.tc_seconds, f"{cfg.tc_seconds}s")
+        acc_txt = f"{cfg.target_accuracy:g}%" if cfg.target_accuracy > 0 else "auto"
+        msg_txt = (f' | msg "{cfg.end_message}" {cfg.end_message_prob * 100:.0f}%'
+                   if cfg.end_message else " | msg off")
+        self._log(f"[settings] live update applied: rating={cfg.rating} | {cfg.playstyle} | "
+                  f"think={cfg.think_base:g}s | {tc_label} | {opp} | target acc {acc_txt}{msg_txt}")
 
     # ---------- button handlers ----------
     def on_start(self):
