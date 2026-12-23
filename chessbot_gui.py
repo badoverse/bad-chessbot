@@ -471,38 +471,48 @@ class BotController:
                         self.emit_log(f"new_game failed: {e!r}")
             elif cmd == "play_now":
                 cfg = apply_cfg_inplace(cfg, kw.get("cfg"))
-                had_task = play_task is not None
-                if had_task:
-                    # Unconditionally drop whatever the bot was doing (waiting,
-                    # thinking, stuck on an old position) and re-attach to the
-                    # game that is on the page right now.
-                    if not play_task.done():
-                        stop_evt.set()
-                        play_task.cancel()
-                    try:
-                        await play_task
-                    except BaseException:
-                        pass
-                    play_task = None
-                    stop_evt = threading.Event()
+                active_task = play_task is not None and not play_task.done()
                 if not running or vb.page_closed(page):
                     # "Play current game" also boots Stockfish + the browser if
-                    # the bot was closed / not started yet.
+                    # the bot was closed / not started yet. launch() never calls
+                    # new_game()/new_bot_game(); it just opens the play page so
+                    # an ongoing game can be resumed.
                     try:
                         await launch(cfg)
                         self.emit_state("idle", "Browser open - waiting for a game")
                         opp = f"computer bot ({cfg.bot_name or 'Iron Pawn'})" if cfg.vs_bot else "online"
                         self.emit_log(f"Bot started | opponent: {opp} | rating {cfg.rating} | "
                                       f"style {cfg.playstyle} | think {cfg.think_base:.1f}s")
+                        active_task = False
                     except Exception as e:
                         await teardown()
                         self.emit_log(f"start failed: {e!r}")
                         self.emit_state("closed", f"Failed to start: {e}")
                 if running and not vb.page_closed(page):
-                    force_play = True
-                    cooldown_until = 0.0
-                    suffix = " (restarted)" if had_task else ""
-                    self.emit_log(f"Manual switch: playing the current page{suffix}")
+                    if active_task:
+                        # The bot is already playing the game on this page: keep
+                        # that task (same game, same stats/humanizer) going.
+                        # Never reset it or start a new game.
+                        force_play = True
+                        cooldown_until = 0.0
+                        self.emit_log("Manual switch: continuing the current game")
+                    else:
+                        # No live game task: clean up a finished/old handle and
+                        # attach to the game already on the page from its current
+                        # position (no navigation, no "new game").
+                        if play_task is not None:
+                            if not play_task.done():
+                                stop_evt.set()
+                                play_task.cancel()
+                            try:
+                                await play_task
+                            except BaseException:
+                                pass
+                            play_task = None
+                            stop_evt = threading.Event()
+                        force_play = True
+                        cooldown_until = 0.0
+                        self.emit_log("Manual switch: playing the current page")
             elif cmd == "stop":
                 force_play = False
                 if play_task is not None and not play_task.done():
