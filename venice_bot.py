@@ -11,7 +11,7 @@ import chess.engine
 from playwright.async_api import async_playwright
 
 BASE = "https://www.chess.com"
-APP_VERSION = "1.0.12"
+APP_VERSION = "1.0.13"
 FROZEN = bool(getattr(sys, "frozen", False))
 if FROZEN:
     # installed build: read-only resources live in the app dir, writable data
@@ -515,8 +515,14 @@ async def human_click(page, selector):
     await asyncio.sleep(random.uniform(0.03, 0.09))
     await page.mouse.move(tx, ty)
     await page.mouse.down()
-    await asyncio.sleep(random.uniform(0.045, 0.095))
-    await page.mouse.up()
+    try:
+        await asyncio.sleep(random.uniform(0.045, 0.095))
+    finally:
+        # always release the button even if this task is cancelled mid-press
+        try:
+            await page.mouse.up()
+        except Exception:
+            pass
     await page.evaluate(f"() => {{ window.__mx = {tx}; window.__my = {ty}; }}")
     return True
 
@@ -930,10 +936,11 @@ async def play_game(page, eng, cfg, hz, color, line, stop_event=None):
         if moves == last:
             await asyncio.sleep(0.35); continue
         if not moves:
-            # No moves yet: only treat as the initial position if a board is
-            # actually on screen (manual "play current game" on an idle page
-            # should wait quietly instead of clicking around).
-            if await read_board_pieces(page) < 20:
+            # No moves yet: only treat as the initial position when this is an
+            # actual game page (not the /play/computer or /play/online preview
+            # board), so "Play current game" on an idle page waits quietly.
+            u = page.url or ""
+            if ("/game/" not in u and "/play/computer/" not in u) or await read_board_pieces(page) < 20:
                 await asyncio.sleep(0.5); continue
 
         # Parse whenever the move list changes, even on the opponent's turn: if

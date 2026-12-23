@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=for-the-badge" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/python-3.14-3776AB?style=for-the-badge" alt="Python 3.14">
   <img src="https://img.shields.io/badge/engine-Stockfish-444444?style=for-the-badge" alt="Stockfish">
-  <img src="https://img.shields.io/badge/release-v1.0.12-blue?style=for-the-badge" alt="Release v1.0.12">
+  <img src="https://img.shields.io/badge/release-v1.0.13-blue?style=for-the-badge" alt="Release v1.0.13">
   <img src="https://img.shields.io/badge/license-GPL--3.0-green?style=for-the-badge" alt="GPL-3.0">
 </p>
 
@@ -88,9 +88,11 @@ Buttons:
 - **Start bot** — launches the persistent-profile browser + Stockfish and goes idle.
 - **New game** — starts a game with the chosen settings (computer bot, or a real online game after a
   confirmation prompt).
-- **Play current game** — manual switch to `PLAYING` when auto-detection misses a game on screen.
-  It also explicitly overrides the online safety pause for the current game (logged as
-  `[safety] manual switch: playing despite ...`); automatic detection still respects the caps.
+- **Play current game** — unconditional manual switch: cancels/restarts any current game task and
+  attaches to the game on the page right now (even if it was already started), or boots Stockfish
+  + browser first if the bot is closed. Applies current settings immediately, bypasses cooldown and
+  the online safety pause (logged as `[safety] manual switch: playing despite ...`); automatic
+  detection still respects the caps.
 - **Stop game** — aborts the current game and returns to `IDLE`.
 - **Shut down** — closes browser + engine (`CLOSED`).
 - **Check for updates** — asks GitHub for the latest release (also checked silently at

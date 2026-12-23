@@ -470,11 +470,39 @@ class BotController:
                     except Exception as e:
                         self.emit_log(f"new_game failed: {e!r}")
             elif cmd == "play_now":
+                cfg = apply_cfg_inplace(cfg, kw.get("cfg"))
+                had_task = play_task is not None
+                if had_task:
+                    # Unconditionally drop whatever the bot was doing (waiting,
+                    # thinking, stuck on an old position) and re-attach to the
+                    # game that is on the page right now.
+                    if not play_task.done():
+                        stop_evt.set()
+                        play_task.cancel()
+                    try:
+                        await play_task
+                    except BaseException:
+                        pass
+                    play_task = None
+                    stop_evt = threading.Event()
                 if not running or vb.page_closed(page):
-                    self.emit_log("Bot is not running - press 'Start bot' first")
-                else:
+                    # "Play current game" also boots Stockfish + the browser if
+                    # the bot was closed / not started yet.
+                    try:
+                        await launch(cfg)
+                        self.emit_state("idle", "Browser open - waiting for a game")
+                        opp = f"computer bot ({cfg.bot_name or 'Iron Pawn'})" if cfg.vs_bot else "online"
+                        self.emit_log(f"Bot started | opponent: {opp} | rating {cfg.rating} | "
+                                      f"style {cfg.playstyle} | think {cfg.think_base:.1f}s")
+                    except Exception as e:
+                        await teardown()
+                        self.emit_log(f"start failed: {e!r}")
+                        self.emit_state("closed", f"Failed to start: {e}")
+                if running and not vb.page_closed(page):
                     force_play = True
-                    self.emit_log("Manual switch: playing the current page")
+                    cooldown_until = 0.0
+                    suffix = " (restarted)" if had_task else ""
+                    self.emit_log(f"Manual switch: playing the current page{suffix}")
             elif cmd == "stop":
                 force_play = False
                 if play_task is not None and not play_task.done():
@@ -898,7 +926,9 @@ class ChessBotGUI:
         self.controller.send("new_game", cfg=cfg)
 
     def on_play_now(self):
-        self.controller.send("play_now")
+        cfg = self._read_cfg()
+        if cfg:
+            self.controller.send("play_now", cfg=cfg)
 
     def on_stop_game(self):
         self.controller.send("stop")
